@@ -1,4 +1,5 @@
 import numpy as np
+import os
 import re
 import pickle
 from gensim.models import Word2Vec
@@ -8,18 +9,20 @@ import nltk
 
 nltk.download('stopwords', quiet=True)
 
-# ── load all models once ──────────────────────────────────────
-def load_all_models():
-    keras_model = load_model('model\sentiment_model.h5')
-    w2v_model   = Word2Vec.load('model\word2vec_model.bin')
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
-    with open('model\label_encoder.pkl', 'rb') as f:
+# load all models once
+def load_all_models():
+    keras_model = load_model(os.path.join(BASE_DIR, 'model', 'sentiment_model.h5'))
+    w2v_model   = Word2Vec.load(os.path.join(BASE_DIR, 'model', 'word2vec_model.bin'))
+
+    with open(os.path.join(BASE_DIR, 'model', 'label_encoder.pkl'), 'rb') as f:
         le = pickle.load(f)
 
     return keras_model, w2v_model, le
 
 
-#  text cleaning 
+# text cleaning
 def clean_text(text):
     sw_list = set(stopwords.words('english'))
 
@@ -36,7 +39,7 @@ def clean_text(text):
     return text
 
 
-#  doc to vector
+# doc to vector
 def doc_vector(doc, w2v_model):
     words = [word for word in doc.split() if word in w2v_model.wv.index_to_key]
 
@@ -48,30 +51,17 @@ def doc_vector(doc, w2v_model):
 
 # predict
 def predict_sentiment(text, keras_model, w2v_model, le):
-    # clean
-    cleaned = clean_text(text)
-
-    # vectorize
-    vector  = doc_vector(cleaned, w2v_model)
-    vector  = vector.reshape(1, -1)
-
-    # predict
+    cleaned    = clean_text(text)
+    vector     = doc_vector(cleaned, w2v_model)
+    vector     = vector.reshape(1, -1)
     pred_prob  = keras_model.predict(vector, verbose=0)
     pred_class = np.argmax(pred_prob, axis=1)[0]
     confidence = float(np.max(pred_prob))
+    label      = le.inverse_transform([pred_class])[0]
 
-    # decode label
-    label = le.inverse_transform([pred_class])[0]
-
-    # all class probabilities
     all_probs = {
         le.inverse_transform([i])[0]: float(pred_prob[0][i])
         for i in range(len(pred_prob[0]))
     }
 
     return label, confidence, all_probs
-
-
-
-
-
